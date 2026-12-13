@@ -19,9 +19,9 @@ use crate::{
     items, state,
 };
 
-pub const USE: &str = "pumpkinah:use";
-pub const SELL: &str = "pumpkinah:sell";
-pub const ADMIN: &str = "pumpkinah:admin";
+pub const USE: &str = "PumpkinAH:use";
+pub const SELL: &str = "PumpkinAH:sell";
+pub const ADMIN: &str = "PumpkinAH:admin";
 
 #[derive(Clone, Copy)]
 enum Kind {

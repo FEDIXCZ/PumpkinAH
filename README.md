@@ -25,18 +25,18 @@ own data folder.
 
 | Command | Permission | Default | Does |
 | --- | --- | --- | --- |
-| `/ah` (also `/auction`, `/auctionhouse`) | `pumpkinah:use` | everyone | Opens the auction house. |
-| `/ah sell <price> [amount]` | `pumpkinah:sell` | everyone | Lists the item in your main hand. With `amount`, only that many from the stack. |
-| `/ah search <text>` | `pumpkinah:use` | everyone | Opens the auction house showing only matching items. |
-| `/ah listings` | `pumpkinah:use` | everyone | Your listings; click one to take it down. |
-| `/ah collect` | `pumpkinah:use` | everyone | Your collection box: expired, taken down and bought items that did not fit. |
-| `/ah help` | `pumpkinah:use` | everyone | Command list. |
-| `/ah admin remove <id>` | `pumpkinah:admin` | operators (level 3) | Takes any listing down and returns it to its seller. |
-| `/ah admin expire <player>` | `pumpkinah:admin` | operators (level 3) | Returns all listings of a player to their collection box. |
-| `/ah reload` | `pumpkinah:admin` | operators (level 3) | Reloads `config.json`, `gui.json` and the language files. |
+| `/ah` (also `/auction`, `/auctionhouse`) | `PumpkinAH:use` | everyone | Opens the auction house. |
+| `/ah sell <price> [amount]` | `PumpkinAH:sell` | everyone | Lists the item in your main hand. With `amount`, only that many from the stack. |
+| `/ah search <text>` | `PumpkinAH:use` | everyone | Opens the auction house showing only matching items. |
+| `/ah listings` | `PumpkinAH:use` | everyone | Your listings; click one to take it down. |
+| `/ah collect` | `PumpkinAH:use` | everyone | Your collection box: expired, taken down and bought items that did not fit. |
+| `/ah help` | `PumpkinAH:use` | everyone | Command list. |
+| `/ah admin remove <id>` | `PumpkinAH:admin` | operators (level 3) | Takes any listing down and returns it to its seller. |
+| `/ah admin expire <player>` | `PumpkinAH:admin` | operators (level 3) | Returns all listings of a player to their collection box. |
+| `/ah reload` | `PumpkinAH:admin` | operators (level 3) | Reloads `config.json`, `gui.json` and the language files. |
 
 Listing limits come from `default_max_listings` and the permission nodes in `listing_limits`
-(for example `pumpkinah:limit.vip`), which nobody has by default.
+(for example `PumpkinAH:limit.vip`), which nobody has by default.
 
 ## How buying works
 

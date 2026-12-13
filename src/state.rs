@@ -20,8 +20,9 @@ use crate::{
     store::Store,
 };
 
-/// The plugin's data folder is its working directory: the host maps it for the guest.
-pub const DATA_DIR: &str = ".";
+/// Inside WASI the plugin data folder is preopened at the guest path `data`; the host path from
+/// `get_data_folder()` cannot be opened by the guest.
+pub const DATA_DIR: &str = "data";
 
 pub struct State {
     pub cfg: Config,

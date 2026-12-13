@@ -37,7 +37,7 @@ pub struct Config {
     pub max_price: f64,
     /// Listings a player may have up at once without a limit permission.
     pub default_max_listings: u32,
-    /// Extra limits by permission node, e.g. `"pumpkinah:limit.vip": 10`. The highest one a player
+    /// Extra limits by permission node, e.g. `"PumpkinAH:limit.vip": 10`. The highest one a player
     /// has wins. Every node here is registered and given to nobody by default.
     pub listing_limits: BTreeMap<String, u32>,
     /// Item ids that cannot be listed.
@@ -62,8 +62,8 @@ impl Default for Config {
             max_price: 1_000_000_000.0,
             default_max_listings: 5,
             listing_limits: BTreeMap::from([
-                ("pumpkinah:limit.vip".to_string(), 10),
-                ("pumpkinah:limit.unlimited".to_string(), 1000),
+                ("PumpkinAH:limit.vip".to_string(), 10),
+                ("PumpkinAH:limit.unlimited".to_string(), 1000),
             ]),
             blacklist: vec![
                 "minecraft:bedrock".into(),
