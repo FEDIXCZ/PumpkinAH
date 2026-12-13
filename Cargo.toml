@@ -1,0 +1,28 @@
+[package]
+name = "pumpkinah"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Auction House plugin for the Pumpkin Minecraft server"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/FEDIXCZ/PumpkinAH"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Only the wasm build talks to the host, so host-side `cargo test` stays light.
+[target.'cfg(target_family = "wasm")'.dependencies]
+pumpkin-plugin-api = "=0.3.0"
+pvault-ipc = { git = "https://github.com/vyPal/PVault", rev = "c485b521eeb56b38016765533de965be73024b15" }
+pvault-proto = { git = "https://github.com/vyPal/PVault", rev = "c485b521eeb56b38016765533de965be73024b15" }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
