@@ -1,0 +1,126 @@
+# PumpkinAH
+
+An auction house for the [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin) Minecraft server,
+written in Rust as a WebAssembly plugin. Players list the item in their hand for a fixed price,
+everyone else browses and buys in a chest window, and the money goes through
+[PVault](https://github.com/vyPal/PVault) or the economy of the
+[basics](https://github.com/artmasster/pumpkin-plugins) plugin. Every window, button, icon and
+text can be changed in `gui.json`.
+
+Licensed GPL-3.0-or-later, see `LICENSE`.
+
+Status: early access. The logic is covered by unit tests; the plugin has not yet been tested on a
+live server with real clients.
+
+## Requirements
+
+- Pumpkin 0.3.0 or newer (`0.3.0+26.4-26.70`), which loads plugin API v0.2.
+- An economy plugin: **PVault** (recommended) or **basics**. Without one, players can browse but
+  not sell or buy.
+
+The plugin asks for `fs.read.data` and `fs.write.data` to keep its settings and listings in its
+own data folder.
+
+## Commands
+
+| Command | Permission | Default | Does |
+| --- | --- | --- | --- |
+| `/ah` (also `/auction`, `/auctionhouse`) | `pumpkinah:use` | everyone | Opens the auction house. |
+| `/ah sell <price> [amount]` | `pumpkinah:sell` | everyone | Lists the item in your main hand. With `amount`, only that many from the stack. |
+| `/ah search <text>` | `pumpkinah:use` | everyone | Opens the auction house showing only matching items. |
+| `/ah listings` | `pumpkinah:use` | everyone | Your listings; click one to take it down. |
+| `/ah collect` | `pumpkinah:use` | everyone | Your collection box: expired, taken down and bought items that did not fit. |
+| `/ah help` | `pumpkinah:use` | everyone | Command list. |
+| `/ah admin remove <id>` | `pumpkinah:admin` | operators (level 3) | Takes any listing down and returns it to its seller. |
+| `/ah admin expire <player>` | `pumpkinah:admin` | operators (level 3) | Returns all listings of a player to their collection box. |
+| `/ah reload` | `pumpkinah:admin` | operators (level 3) | Reloads `config.json`, `gui.json` and the language files. |
+
+Listing limits come from `default_max_listings` and the permission nodes in `listing_limits`
+(for example `pumpkinah:limit.vip`), which nobody has by default.
+
+## How buying works
+
+1. A player clicks a listing and confirms in the second window.
+2. The listing is reserved, so nobody else can buy, cancel or expire it in the meantime.
+3. The price is taken from the buyer. If that fails, the reservation ends and nothing changes.
+4. The listing is removed and the item goes into the buyer's collection box in one save, then
+   into the inventory if it fits.
+5. The seller gets the price minus `sales_tax_percent`. The tax is removed from the economy. If the
+   economy refuses the payment, it is kept as money owed and paid when the seller is next online.
+
+Sellers who are offline get a summary when they join, together with any money owed and a note
+about items waiting in their collection box.
+
+Every listing, sale, take-down, expiry and collection is appended to `ah.log.jsonl` (rotated at
+5 MB). Listings are saved to `listings.json` after every change.
+
+## Configuration
+
+All files are in the plugin's data folder (`plugins/data/PumpkinAH/`). They are written with
+their defaults on first start. After editing, run `/ah reload`. A file with a syntax error is
+refused and the previous settings stay; problems with single values are fixed and logged.
+
+### `config.json`
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `economy` | `"auto"` | `auto` (PVault, else basics), `pvault` or `basics`. |
+| `basics_fraction_digits` | `2` | Decimal places for basics money. PVault reports its own. |
+| `basics_currency_symbol` | `"$"` | Symbol for basics money. PVault reports its own. |
+| `price_format` | `"{symbol}{amount}"` | How prices are shown. |
+| `listing_duration_hours` | `48` | How long a listing stays up. |
+| `listing_fee` | `0` | Paid when listing. Not refunded. |
+| `sales_tax_percent` | `5` | Kept from the seller on every sale. |
+| `min_price`, `max_price` | `1`, `1000000000` | Allowed price range. |
+| `default_max_listings` | `5` | Listings a player may have up at once. |
+| `listing_limits` | `vip: 10`, `unlimited: 1000` | Higher limits by permission node. |
+| `blacklist` | bedrock, barrier, command blocks, ... | Items that cannot be listed. |
+| `default_language` | `"en_us"` | Used when a player's client language has no file. |
+| `expiry_check_seconds` | `30` | How often expired listings are returned. |
+
+### `gui.json`
+
+Five windows: `main`, `confirm`, `my_listings`, `collection` and `categories`. Each has:
+
+- `title`: text with `&` colour codes and placeholders.
+- `rows`: 1 to 6.
+- `content_slots`: where listings, items or categories go, e.g. `"0-44"` or `"10-16,19-25"`.
+- `filler`: an icon for every other empty slot, or `null`.
+- `buttons`: each with `slot`, `action` and an icon.
+
+An icon has `item` (e.g. `"minecraft:arrow"`), `amount`, `name`, `lore` (list of lines),
+`glint` (enchantment shine) and `model` (an item model from a resource pack).
+
+Button actions: `none`, `prev_page`, `next_page`, `sort`, `categories`, `my_listings`,
+`collection`, `back`, `close`, `confirm`, `cancel`, `refresh`, `collect_all`.
+
+`listing_lore`, `own_listing_lore`, `confirm_lore`, `my_listing_lore` and `collection_lore` are
+the lines added under an item's own lore. `category_icons` holds one icon per category (`all`,
+`blocks`, `tools`, `combat`, `armor`, `food`, `potions`, `books`, `other`).
+
+Placeholders: `{page}`, `{pages}`, `{balance}`, `{category}`, `{sort}`, `{search}`,
+`{my_count}`, `{my_limit}`, `{collection_count}` in windows, and `{price}`, `{seller}`,
+`{expires}`, `{amount}`, `{item}`, `{id}` for listings, `{reason}` in the collection box.
+`{t:key}` is replaced by the text `key` from the player's language file, so one `gui.json` serves
+every language.
+
+### Languages
+
+`lang/en_us.json` and `lang/cs_cz.json` are written on first start and never overwritten. Each
+player sees messages in their client language. Add a language by copying `en_us.json` to, for
+example, `de_de.json` and translating the values. A file may contain only some keys; the rest fall
+back to `default_language` and then English.
+
+## Build
+
+Needs Rust 1.100.1 (pinned in `rust-toolchain.toml`) and the `wasm32-wasip3` target.
+
+```
+cargo test     # host target, pure logic
+cargo wasm     # the plugin: target/wasm32-wasip3/release/pumpkinah.wasm
+```
+
+## For plugin authors
+
+PumpkinAH talks to PVault through [`pvault-ipc`](https://github.com/vyPal/PVault) (0BSD) and to
+basics through its JSON IPC (`{"kind": "balance" | "deposit" | "withdraw", "player", "amount"}`).

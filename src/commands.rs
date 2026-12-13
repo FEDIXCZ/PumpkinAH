@@ -1,0 +1,300 @@
+//! The `/ah` command tree.
+
+use pumpkin_plugin_api::{
+    Server, TextComponent,
+    command::{
+        Arg, ArgumentType, Command, CommandError, CommandNode, CommandSender, ConsumedArgs,
+        StringType,
+    },
+    commands::CommandHandler,
+    host::command::Number,
+};
+use serde_json::json;
+
+use crate::{
+    actions::{self, tell},
+    browse::Filter,
+    economy,
+    gui::{self, View},
+    items, state,
+};
+
+pub const USE: &str = "pumpkinah:use";
+pub const SELL: &str = "pumpkinah:sell";
+pub const ADMIN: &str = "pumpkinah:admin";
+
+#[derive(Clone, Copy)]
+enum Kind {
+    Open,
+    Sell(bool),
+    Search,
+    Listings,
+    Collect,
+    Help,
+    Reload,
+    AdminRemove,
+    AdminExpire,
+}
+
+struct Handler(Kind);
+
+fn fail(msg: &str) -> CommandError {
+    CommandError::CommandFailed(TextComponent::text(msg))
+}
+
+fn text_arg(args: &ConsumedArgs, key: &str) -> Option<String> {
+    match args.get_value(key) {
+        Arg::Simple(s) | Arg::Msg(s) => Some(s),
+        _ => None,
+    }
+}
+
+fn int_arg(args: &ConsumedArgs, key: &str) -> Option<i64> {
+    match args.get_value(key) {
+        Arg::Num(Ok(Number::Int32(v))) => Some(i64::from(v)),
+        Arg::Num(Ok(Number::Int64(v))) => Some(v),
+        _ => None,
+    }
+}
+
+/// A language text for whoever sent the command, console included.
+fn say(sender: &CommandSender, key: &str, args: &[(&str, String)]) {
+    if let Some(p) = sender.as_player() {
+        tell(&p, key, args);
+        return;
+    }
+    if let Some(text) = state::with(|st| st.lang.fmt(&st.cfg.default_language, key, args)) {
+        sender.send_message(items::chat(&text));
+    }
+}
+
+async fn require(sender: &CommandSender, node: &str) -> Result<(), CommandError> {
+    if sender.has_permission(node.to_string()).await {
+        Ok(())
+    } else {
+        Err(fail("You do not have permission to do this."))
+    }
+}
+
+fn help(sender: &CommandSender, admin: bool) {
+    let mut keys = vec![
+        "help.header",
+        "help.open",
+        "help.sell",
+        "help.search",
+        "help.listings",
+        "help.collect",
+    ];
+    if admin {
+        keys.extend(["help.admin", "help.reload"]);
+    }
+    for k in keys {
+        say(sender, k, &[]);
+    }
+}
+
+impl CommandHandler for Handler {
+    async fn handle(
+        &self,
+        sender: CommandSender,
+        server: Server,
+        args: ConsumedArgs,
+    ) -> Result<i32, CommandError> {
+        match self.0 {
+            Kind::Help => {
+                let admin = sender.has_permission(ADMIN.to_string()).await;
+                help(&sender, admin);
+            }
+            Kind::Reload => {
+                require(&sender, ADMIN).await?;
+                match state::read_settings() {
+                    Ok(s) => {
+                        let n = s.warnings.len();
+                        for w in &s.warnings {
+                            tracing::warn!("[PumpkinAH] {w}");
+                        }
+                        state::with(|st| {
+                            st.cfg = s.cfg;
+                            st.gui = s.gui;
+                            st.lang = s.lang;
+                        });
+                        economy::forget();
+                        crate::plugin::restart_expiry();
+                        if n == 0 {
+                            say(&sender, "msg.reload.done", &[]);
+                        } else {
+                            say(&sender, "msg.reload.warnings", &[("count", n.to_string())]);
+                        }
+                    }
+                    Err(e) => say(&sender, "msg.reload.failed", &[("error", e)]),
+                }
+            }
+            Kind::AdminRemove => {
+                require(&sender, ADMIN).await?;
+                let id = int_arg(&args, "id")
+                    .and_then(|v| u64::try_from(v).ok())
+                    .ok_or_else(|| fail("Missing id."))?;
+                let now = state::now();
+                let by = sender
+                    .as_player()
+                    .map_or_else(|| "console".to_string(), |p| crate::player_id(&p));
+                let r = state::with(|st| {
+                    let r = st.store.data.cancel(id, &by, true, now);
+                    if let Ok(l) = &r {
+                        state::save(st);
+                        st.store.log(
+                            now,
+                            "admin_remove",
+                            json!({"id": l.id, "by": by, "seller": l.seller, "item": l.item.name}),
+                        );
+                    }
+                    r
+                });
+                match r {
+                    Some(Ok(l)) => say(
+                        &sender,
+                        "msg.admin.removed",
+                        &[("id", id.to_string()), ("seller", l.seller_name)],
+                    ),
+                    Some(Err(crate::store::CancelError::Busy)) => {
+                        say(&sender, "msg.cancel.busy", &[])
+                    }
+                    _ => say(&sender, "msg.admin.not_found", &[("id", id.to_string())]),
+                }
+            }
+            Kind::AdminExpire => {
+                require(&sender, ADMIN).await?;
+                let name = text_arg(&args, "player").ok_or_else(|| fail("Missing player."))?;
+                let now = state::now();
+                let online = server
+                    .get_player_by_name(&name)
+                    .map(|p| crate::player_id(&p));
+                let n = state::with(|st| {
+                    let id = online.clone().or_else(|| {
+                        st.store
+                            .data
+                            .listings
+                            .values()
+                            .find(|l| l.seller_name.eq_ignore_ascii_case(&name))
+                            .map(|l| l.seller.clone())
+                    })?;
+                    let gone = st.store.data.expire_seller(&id, now);
+                    if !gone.is_empty() {
+                        state::save(st);
+                        st.store.log(
+                            now,
+                            "admin_expire",
+                            json!({"seller": id, "count": gone.len()}),
+                        );
+                    }
+                    Some(gone.len())
+                })
+                .flatten();
+                match n {
+                    Some(n) => say(
+                        &sender,
+                        "msg.admin.expired",
+                        &[("count", n.to_string()), ("player", name)],
+                    ),
+                    None => say(&sender, "msg.admin.unknown_player", &[("player", name)]),
+                }
+            }
+            kind => {
+                let Some(player) = sender.as_player() else {
+                    say(&sender, "msg.players_only", &[]);
+                    return Ok(0);
+                };
+                match kind {
+                    Kind::Open => gui::open(&player, View::main()).await,
+                    Kind::Search => {
+                        let query = text_arg(&args, "text")
+                            .unwrap_or_default()
+                            .trim()
+                            .to_lowercase();
+                        let filter = Filter {
+                            search: if query.is_empty() {
+                                None
+                            } else {
+                                Some(query.clone())
+                            },
+                            ..Filter::default()
+                        };
+                        let any = state::with(|st| {
+                            st.store.data.listings.values().any(|l| filter.matches(l))
+                        })
+                        .unwrap_or(false);
+                        if any {
+                            gui::open(&player, View::Main { page: 0, filter }).await;
+                        } else {
+                            tell(&player, "msg.search.none", &[("query", query)]);
+                        }
+                    }
+                    Kind::Listings => gui::open(&player, View::MyListings { page: 0 }).await,
+                    Kind::Collect => gui::open(&player, View::Collection { page: 0 }).await,
+                    Kind::Sell(with_amount) => {
+                        require(&sender, SELL).await?;
+                        let price =
+                            text_arg(&args, "price").ok_or_else(|| fail("Missing price."))?;
+                        let amount = if with_amount {
+                            int_arg(&args, "amount").and_then(|v| u32::try_from(v).ok())
+                        } else {
+                            None
+                        };
+                        actions::sell(&player, &price, amount).await;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(1)
+    }
+}
+
+fn lit(name: &str) -> CommandNode {
+    CommandNode::literal(name)
+}
+
+pub fn build() -> Command {
+    let sell = lit("sell").then(
+        CommandNode::argument("price", &ArgumentType::String(StringType::SingleWord))
+            .execute(Handler(Kind::Sell(false)))
+            .then(
+                CommandNode::argument("amount", &ArgumentType::Integer((Some(1), Some(99))))
+                    .execute(Handler(Kind::Sell(true))),
+            ),
+    );
+    let search = lit("search").then(
+        CommandNode::argument("text", &ArgumentType::String(StringType::Greedy))
+            .execute(Handler(Kind::Search)),
+    );
+    let admin = lit("admin")
+        .then(
+            lit("remove").then(
+                CommandNode::argument("id", &ArgumentType::Long((Some(1), None)))
+                    .execute(Handler(Kind::AdminRemove)),
+            ),
+        )
+        .then(
+            lit("expire").then(
+                CommandNode::argument("player", &ArgumentType::String(StringType::SingleWord))
+                    .execute(Handler(Kind::AdminExpire)),
+            ),
+        );
+
+    Command::new(
+        &[
+            "ah".to_string(),
+            "auction".to_string(),
+            "auctionhouse".to_string(),
+        ],
+        "Open the auction house",
+    )
+    .execute(Handler(Kind::Open))
+    .then(sell)
+    .then(search)
+    .then(lit("listings").execute(Handler(Kind::Listings)))
+    .then(lit("collect").execute(Handler(Kind::Collect)))
+    .then(lit("help").execute(Handler(Kind::Help)))
+    .then(lit("reload").execute(Handler(Kind::Reload)))
+    .then(admin)
+}
