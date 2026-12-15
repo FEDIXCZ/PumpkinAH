@@ -1,6 +1,6 @@
 PumpkinAH adds a server-wide auction house to Pumpkin. Players put the item in their hand up for a fixed price with `/ah sell <price>`, everyone browses and buys in a chest window, and the money goes through **PVault** or the **basics** economy. Every window, button, icon and text can be changed in `gui.json`.
 
-Full documentation: https://github.com/FEDIXCZ/PumpkinAH#readme
+Full documentation: https://github.com/FEDIXCZ/PumpkinAH/wiki
 
 ## Installation
 
