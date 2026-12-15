@@ -7,6 +7,8 @@ everyone else browses and buys in a chest window, and the money goes through
 [basics](https://github.com/artmasster/pumpkin-plugins) plugin. Every window, button, icon and
 text can be changed in `gui.json`.
 
+**Documentation:** [wiki](https://github.com/FEDIXCZ/PumpkinAH/wiki) · **Download:** [latest release](https://github.com/FEDIXCZ/PumpkinAH/releases/latest)
+
 Licensed GPL-3.0-or-later, see `LICENSE`.
 
 Status: early access. The logic is covered by unit tests, and listing, buying with PVault, sales
