@@ -3,11 +3,11 @@
 use pumpkin_plugin_api::{
     Context, Plugin, PluginMetadata, Result,
     host::permission::{Permission, PermissionDefault, PermissionLevel},
-    permissions::{FS_READ_DATA, FS_WRITE_DATA},
+    permissions::{FS_READ_DATA, FS_WRITE_DATA, HTTP_OUTBOUND},
     register_plugin, scheduler,
 };
 
-use crate::{actions, commands, events, state};
+use crate::{actions, commands, events, state, update, updater};
 
 struct PumpkinAh;
 
@@ -48,7 +48,11 @@ impl Plugin for PumpkinAh {
                 "Auction house: sell and buy items in a configurable GUI (PVault or basics economy)"
                     .into(),
             dependencies: Vec::new(),
-            permissions: vec![FS_READ_DATA.into(), FS_WRITE_DATA.into()],
+            permissions: vec![
+                FS_READ_DATA.into(),
+                FS_WRITE_DATA.into(),
+                HTTP_OUTBOUND.into(),
+            ],
         }
     }
 
@@ -70,6 +74,11 @@ impl Plugin for PumpkinAh {
             "Remove listings and reload the auction house",
             PermissionDefault::Op(PermissionLevel::Three),
         ))?;
+        context.register_permission(&permission(
+            update::PERMISSION,
+            "Get a notice when a new PumpkinAH version is out",
+            PermissionDefault::Op(PermissionLevel::Three),
+        ))?;
         let limits: Vec<String> =
             state::with(|st| st.cfg.listing_limits.keys().cloned().collect()).unwrap_or_default();
         for node in limits {
@@ -87,6 +96,11 @@ impl Plugin for PumpkinAh {
             .await;
         events::register(&context);
         restart_expiry();
+        scheduler::schedule_repeating_task(
+            updater::FIRST_DELAY_TICKS,
+            updater::PERIOD_TICKS,
+            updater::check,
+        );
         Ok(())
     }
 

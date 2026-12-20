@@ -98,5 +98,9 @@
   "help.collect": "&e/ah collect &7- tvoje schránka",
   "help.admin": "&e/ah admin remove <id> | expire <hráč> &7- nástroje pro admina",
   "help.reload": "&e/ah reload &7- znovu načte config",
-  "msg.collect.taken_all": "&aZe schránky vyzvednuto {count} itemů."
+  "msg.collect.taken_all": "&aZe schránky vyzvednuto {count} itemů.",
+  "msg.update.available": "&eJe venku verze {version} (server má {current}). Stáhnout: {url}",
+  "msg.update.none": "&aPumpkinAH {current} je nejnovější verze.",
+  "msg.update.failed": "&cKontrola updatu selhala: {error}",
+  "help.update": "&e/ah update &7- hned zkontroluje novou verzi"
 }

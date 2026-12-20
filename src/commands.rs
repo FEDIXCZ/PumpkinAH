@@ -32,6 +32,7 @@ enum Kind {
     Collect,
     Help,
     Reload,
+    Update,
     AdminRemove,
     AdminExpire,
 }
@@ -86,7 +87,7 @@ fn help(sender: &CommandSender, admin: bool) {
         "help.collect",
     ];
     if admin {
-        keys.extend(["help.admin", "help.reload"]);
+        keys.extend(["help.admin", "help.reload", "help.update"]);
     }
     for k in keys {
         say(sender, k, &[]);
@@ -127,6 +128,37 @@ impl CommandHandler for Handler {
                         }
                     }
                     Err(e) => say(&sender, "msg.reload.failed", &[("error", e)]),
+                }
+            }
+            Kind::Update => {
+                require(&sender, ADMIN).await?;
+                match crate::updater::fetch().await {
+                    Ok(Some(release)) => {
+                        let args = release.args();
+                        let new = crate::update::record(Some(release));
+                        if new {
+                            crate::updater::announce(&server).await;
+                        }
+                        // The announcement already reached the log and players with the notice
+                        // permission; tell the sender only if it did not reach them.
+                        let told = new
+                            && match sender.as_player() {
+                                Some(p) => {
+                                    p.has_permission(crate::update::PERMISSION.to_string())
+                                        .await
+                                }
+                                None => true,
+                            };
+                        if !told {
+                            say(&sender, "msg.update.available", &args);
+                        }
+                    }
+                    Ok(None) => say(
+                        &sender,
+                        "msg.update.none",
+                        &[("current", env!("CARGO_PKG_VERSION").to_string())],
+                    ),
+                    Err(e) => say(&sender, "msg.update.failed", &[("error", e)]),
                 }
             }
             Kind::AdminRemove => {
@@ -296,5 +328,6 @@ pub fn build() -> Command {
     .then(lit("collect").execute(Handler(Kind::Collect)))
     .then(lit("help").execute(Handler(Kind::Help)))
     .then(lit("reload").execute(Handler(Kind::Reload)))
+    .then(lit("update").execute(Handler(Kind::Update)))
     .then(admin)
 }

@@ -46,6 +46,8 @@ pub struct Config {
     pub default_language: String,
     /// Seconds between checks for expired listings.
     pub expiry_check_seconds: u32,
+    /// Ask GitHub once a day for a newer PumpkinAH release and tell operators.
+    pub update_check: bool,
 }
 
 impl Default for Config {
@@ -79,6 +81,7 @@ impl Default for Config {
             ],
             default_language: "en_us".into(),
             expiry_check_seconds: 30,
+            update_check: true,
         }
     }
 }
@@ -201,6 +204,14 @@ mod tests {
         assert!(cfg.is_blacklisted("minecraft:bedrock"));
         assert!(cfg.is_blacklisted("bedrock"));
         assert!(!cfg.is_blacklisted("minecraft:stone"));
+    }
+
+    #[test]
+    fn update_check_defaults_on() {
+        let (cfg, _) = Config::parse("{}").unwrap();
+        assert!(cfg.update_check);
+        let (cfg, _) = Config::parse(r#"{"update_check": false}"#).unwrap();
+        assert!(!cfg.update_check);
     }
 
     #[test]

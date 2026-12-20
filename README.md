@@ -19,7 +19,8 @@ live server with real clients.
   not sell or buy.
 
 The plugin asks for `fs.read.data` and `fs.write.data` to keep its settings and listings in its
-own data folder.
+own data folder, and for `http.outbound` to check GitHub for new versions (see
+[Update check](#update-check)). Pumpkin may ask you to approve these when the plugin first loads.
 
 ## Commands
 
@@ -34,6 +35,7 @@ own data folder.
 | `/ah admin remove <id>` | `PumpkinAH:admin` | operators (level 3) | Takes any listing down and returns it to its seller. |
 | `/ah admin expire <player>` | `PumpkinAH:admin` | operators (level 3) | Returns all listings of a player to their collection box. |
 | `/ah reload` | `PumpkinAH:admin` | operators (level 3) | Reloads `config.json`, `gui.json` and the language files. |
+| `/ah update` | `PumpkinAH:admin` | operators (level 3) | Checks GitHub for a newer version now. |
 
 Listing limits come from `default_max_listings` and the permission nodes in `listing_limits`
 (for example `PumpkinAH:limit.vip`), which nobody has by default.
@@ -77,6 +79,7 @@ refused and the previous settings stay; problems with single values are fixed an
 | `blacklist` | bedrock, barrier, command blocks, ... | Items that cannot be listed. |
 | `default_language` | `"en_us"` | Used when a player's client language has no file. |
 | `expiry_check_seconds` | `30` | How often expired listings are returned. |
+| `update_check` | `true` | Check GitHub once a day for a new PumpkinAH version. |
 
 ### `gui.json`
 
@@ -110,6 +113,16 @@ every language.
 player sees messages in their client language. Add a language by copying `en_us.json` to, for
 example, `de_de.json` and translating the values. A file may contain only some keys; the rest fall
 back to `default_language` and then English.
+
+## Update check
+
+About 10 seconds after the server starts and then once a day, PumpkinAH asks GitHub
+(`api.github.com/repos/FEDIXCZ/PumpkinAH/releases/latest`) whether a newer release is out. Drafts
+and pre-releases are ignored. When there is one, it is written to the server log and shown in chat
+to online players with `PumpkinAH:update` (operators level 3 by default), and again to them when
+they join. `/ah update` checks at once. Nothing is downloaded or installed; the notice only links
+the release page. Set `update_check` to `false` to turn the daily check off. If the server has no
+internet access or `http.outbound` is not approved, the check fails quietly.
 
 ## Build
 

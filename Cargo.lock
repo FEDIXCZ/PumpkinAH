@@ -253,7 +253,7 @@ dependencies = [
 
 [[package]]
 name = "pumpkinah"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "pumpkin-plugin-api",
  "pvault-ipc",
@@ -261,6 +261,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tracing",
+ "wit-bindgen",
 ]
 
 [[package]]

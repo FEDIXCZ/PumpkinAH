@@ -98,5 +98,9 @@
   "help.collect": "&e/ah collect &7- your collection box",
   "help.admin": "&e/ah admin remove <id> | expire <player> &7- admin tools",
   "help.reload": "&e/ah reload &7- reload the config",
-  "msg.collect.taken_all": "&aTook {count} item(s) from your collection box."
+  "msg.collect.taken_all": "&aTook {count} item(s) from your collection box.",
+  "msg.update.available": "&eVersion {version} is available (this server runs {current}). Download: {url}",
+  "msg.update.none": "&aPumpkinAH {current} is the latest version.",
+  "msg.update.failed": "&cUpdate check failed: {error}",
+  "help.update": "&e/ah update &7- check for a new version now"
 }
