@@ -7,10 +7,22 @@ everyone else browses and buys in a chest window, and the money goes through
 [basics](https://github.com/artmasster/pumpkin-plugins) plugin. Every window, button, icon and
 text can be changed in `gui.json`.
 
+**Documentation:** [wiki](https://github.com/FEDIXCZ/PumpkinAH/wiki) · **Download:** [latest release](https://github.com/FEDIXCZ/PumpkinAH/releases/latest)
+
 Licensed GPL-3.0-or-later, see `LICENSE`.
 
-Status: early access. The logic is covered by unit tests; the plugin has not yet been tested on a
-live server with real clients.
+Status: early access. The logic is covered by unit tests, and listing, buying with PVault, sales
+tax, taking down, expiry and the collection box were tested on a live Pumpkin 0.3.0 server.
+
+## Installation
+
+1. Put `pumpkinah.wasm` from the [latest release](https://github.com/FEDIXCZ/PumpkinAH/releases/latest)
+   into the server's `plugins` folder, next to PVault or basics.
+2. Start the server. When Pumpkin asks whether PumpkinAH may use `fs.read.data` and
+   `fs.write.data`, answer yes. The plugin only uses its own folder `plugins/data/PumpkinAH/`.
+3. The log shows `[PumpkinAH] Loaded 0 listing(s).` and the folder holds `config.json`,
+   `gui.json` and `lang/` with defaults. Players can use `/ah` right away.
+4. Change settings in those files, then run `/ah reload` (no restart needed).
 
 ## Requirements
 
