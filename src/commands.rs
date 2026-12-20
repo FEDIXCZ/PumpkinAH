@@ -33,6 +33,8 @@ enum Kind {
     Help,
     Reload,
     Update,
+    Player,
+    History,
     AdminRemove,
     AdminExpire,
 }
@@ -85,6 +87,8 @@ fn help(sender: &CommandSender, admin: bool) {
         "help.search",
         "help.listings",
         "help.collect",
+        "help.player",
+        "help.history",
     ];
     if admin {
         keys.extend(["help.admin", "help.reload", "help.update"]);
@@ -261,6 +265,38 @@ impl CommandHandler for Handler {
                             tell(&player, "msg.search.none", &[("query", query)]);
                         }
                     }
+                    Kind::Player => {
+                        let name =
+                            text_arg(&args, "player").ok_or_else(|| fail("Missing player."))?;
+                        let online = server
+                            .get_player_by_name(&name)
+                            .map(|p| crate::player_id(&p));
+                        let seller = state::with(|st| {
+                            let listings = st.store.data.listings.values();
+                            match &online {
+                                Some(id) => listings
+                                    .clone()
+                                    .any(|l| l.seller == *id)
+                                    .then(|| id.clone()),
+                                None => listings
+                                    .clone()
+                                    .find(|l| l.seller_name.eq_ignore_ascii_case(&name))
+                                    .map(|l| l.seller.clone()),
+                            }
+                        })
+                        .flatten();
+                        match seller {
+                            Some(id) => {
+                                let filter = Filter {
+                                    seller: Some(id),
+                                    ..Filter::default()
+                                };
+                                gui::open(&player, View::Main { page: 0, filter }).await;
+                            }
+                            None => tell(&player, "msg.player.none", &[("player", name)]),
+                        }
+                    }
+                    Kind::History => actions::history(&player).await,
                     Kind::Listings => gui::open(&player, View::MyListings { page: 0 }).await,
                     Kind::Collect => gui::open(&player, View::Collection { page: 0 }).await,
                     Kind::Sell(with_amount) => {
@@ -272,7 +308,7 @@ impl CommandHandler for Handler {
                         } else {
                             None
                         };
-                        actions::sell(&player, &price, amount).await;
+                        actions::sell(&server, &player, &price, amount).await;
                     }
                     _ => {}
                 }
@@ -324,6 +360,13 @@ pub fn build() -> Command {
     .execute(Handler(Kind::Open))
     .then(sell)
     .then(search)
+    .then(
+        lit("player").then(
+            CommandNode::argument("player", &ArgumentType::String(StringType::SingleWord))
+                .execute(Handler(Kind::Player)),
+        ),
+    )
+    .then(lit("history").execute(Handler(Kind::History)))
     .then(lit("listings").execute(Handler(Kind::Listings)))
     .then(lit("collect").execute(Handler(Kind::Collect)))
     .then(lit("help").execute(Handler(Kind::Help)))

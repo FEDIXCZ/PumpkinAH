@@ -48,6 +48,15 @@ pub struct Config {
     pub expiry_check_seconds: u32,
     /// Ask GitHub once a day for a newer PumpkinAH release and tell operators.
     pub update_check: bool,
+    /// Tell everyone online in chat when something new is listed.
+    pub broadcast_new_listings: bool,
+    /// Sound the seller hears when someone buys their listing, e.g.
+    /// `minecraft:entity.experience_orb.pickup`. Empty turns it off.
+    pub sale_sound: String,
+    /// When listing, show what the item recently sold for on average.
+    pub show_average_price: bool,
+    /// Trades shown by `/ah history`.
+    pub history_size: u32,
 }
 
 impl Default for Config {
@@ -82,6 +91,10 @@ impl Default for Config {
             default_language: "en_us".into(),
             expiry_check_seconds: 30,
             update_check: true,
+            broadcast_new_listings: true,
+            sale_sound: "minecraft:entity.experience_orb.pickup".into(),
+            show_average_price: true,
+            history_size: 10,
         }
     }
 }
@@ -126,6 +139,14 @@ impl Config {
             w.push("expiry_check_seconds must be above 0, using 30".into());
             self.expiry_check_seconds = d.expiry_check_seconds;
         }
+        if self.history_size == 0 || self.history_size as usize > crate::store::HISTORY_KEEP {
+            w.push(format!(
+                "history_size must be 1 to {}, using 10",
+                crate::store::HISTORY_KEEP
+            ));
+            self.history_size = d.history_size;
+        }
+        self.sale_sound = self.sale_sound.trim().to_string();
         if !self.price_format.contains("{amount}") {
             w.push("price_format has no {amount}, using {symbol}{amount}".into());
             self.price_format = d.price_format;

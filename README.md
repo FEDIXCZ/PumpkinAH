@@ -31,6 +31,8 @@ own data folder, and for `http.outbound` to check GitHub for new versions (see
 | `/ah search <text>` | `PumpkinAH:use` | everyone | Opens the auction house showing only matching items. |
 | `/ah listings` | `PumpkinAH:use` | everyone | Your listings; click one to take it down. |
 | `/ah collect` | `PumpkinAH:use` | everyone | Your collection box: expired, taken down and bought items that did not fit. |
+| `/ah player <name>` | `PumpkinAH:use` | everyone | Opens the auction house showing only one player's listings. |
+| `/ah history` | `PumpkinAH:use` | everyone | Your last trades (sold and bought) in chat. |
 | `/ah help` | `PumpkinAH:use` | everyone | Command list. |
 | `/ah admin remove <id>` | `PumpkinAH:admin` | operators (level 3) | Takes any listing down and returns it to its seller. |
 | `/ah admin expire <player>` | `PumpkinAH:admin` | operators (level 3) | Returns all listings of a player to their collection box. |
@@ -49,6 +51,9 @@ Listing limits come from `default_max_listings` and the permission nodes in `lis
    into the inventory if it fits.
 5. The seller gets the price minus `sales_tax_percent`. The tax is removed from the economy. If the
    economy refuses the payment, it is kept as money owed and paid when the seller is next online.
+
+Online sellers hear `sale_sound` when something sells. Every sale also goes into both players'
+`/ah history` and into the item's recent prices, kept in `listings.json`.
 
 Sellers who are offline get a summary when they join, together with any money owed and a note
 about items waiting in their collection box.
@@ -83,6 +88,10 @@ refused and the previous settings stay; problems with single values are fixed an
 | `default_language` | `"en_us"` | Used when a player's client language has no file. |
 | `expiry_check_seconds` | `30` | How often expired listings are returned. |
 | `update_check` | `true` | Check GitHub once a day for a new PumpkinAH version. |
+| `broadcast_new_listings` | `true` | Tell everyone online in chat when something new is listed. |
+| `sale_sound` | `"minecraft:entity.experience_orb.pickup"` | Sound a seller hears when their listing is bought (players nearby hear it too). `""` turns it off. |
+| `show_average_price` | `true` | After listing, show what the item recently sold for on average (last 20 sales, per item). |
+| `history_size` | `10` | Trades shown by `/ah history` (1 to 50; the last 50 are kept). |
 
 ### `gui.json`
 
