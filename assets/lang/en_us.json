@@ -98,5 +98,18 @@
   "help.collect": "&e/ah collect &7- your collection box",
   "help.admin": "&e/ah admin remove <id> | expire <player> &7- admin tools",
   "help.reload": "&e/ah reload &7- reload the config",
-  "msg.collect.taken_all": "&aTook {count} item(s) from your collection box."
+  "msg.collect.taken_all": "&aTook {count} item(s) from your collection box.",
+  "msg.update.available": "&eVersion {version} is available (this server runs {current}). Download: {url}",
+  "msg.update.none": "&aPumpkinAH {current} is the latest version.",
+  "msg.update.failed": "&cUpdate check failed: {error}",
+  "help.update": "&e/ah update &7- check for a new version now",
+  "msg.sell.average": "&7Recently {item} sold for &a{price} &7each on average ({sales} sales).",
+  "msg.broadcast.listed": "&e{seller} &7is selling &f{count}x {item} &7for &a{price}&7. Type &e/ah&7 to see it.",
+  "msg.history.header": "&6Your last trades",
+  "msg.history.sold": "&7{when} ago: &asold &f{count}x {item} &7to {other} for &a{price}",
+  "msg.history.bought": "&7{when} ago: &bbought &f{count}x {item} &7from {other} for &a{price}",
+  "msg.history.empty": "&7You have no trades yet.",
+  "msg.player.none": "&7{player} has no listings.",
+  "help.player": "&e/ah player <name> &7- listings of one player",
+  "help.history": "&e/ah history &7- your last trades"
 }

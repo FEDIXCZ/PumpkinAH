@@ -90,6 +90,31 @@ pub struct SaleNotice {
     pub at: u64,
 }
 
+/// Trades kept per player for `/ah history`.
+pub const HISTORY_KEEP: usize = 50;
+/// Recent sale prices kept per item id for the average shown when listing.
+pub const PRICE_SAMPLES: usize = 20;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Trade {
+    Sold,
+    Bought,
+}
+
+/// One finished trade, as the player who made it sees it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HistoryEntry {
+    pub kind: Trade,
+    pub item: String,
+    pub count: u8,
+    /// The full price the buyer paid.
+    pub price: i64,
+    /// The other player's name.
+    pub other: String,
+    pub at: u64,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Data {
@@ -98,6 +123,10 @@ pub struct Data {
     pub collection: BTreeMap<PlayerId, Vec<CollectEntry>>,
     pub payouts: BTreeMap<PlayerId, Vec<Payout>>,
     pub notices: BTreeMap<PlayerId, Vec<SaleNotice>>,
+    /// Newest last, at most `HISTORY_KEEP` per player.
+    pub history: BTreeMap<PlayerId, Vec<HistoryEntry>>,
+    /// Price per single item of recent sales by item id, newest last.
+    pub prices: BTreeMap<String, Vec<i64>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -322,6 +351,58 @@ impl Data {
 
     pub fn take_notices(&mut self, seller: &str) -> Vec<SaleNotice> {
         self.notices.remove(seller).unwrap_or_default()
+    }
+
+    /// Remembers a finished sale for both players' history and the item's average price.
+    pub fn record_trade(&mut self, sold: &Listing, buyer: &str, buyer_name: &str, now: u64) {
+        let entry = |kind, other: &str| HistoryEntry {
+            kind,
+            item: sold.item.name.clone(),
+            count: sold.item.count,
+            price: sold.price,
+            other: other.to_string(),
+            at: now,
+        };
+        push_capped(
+            self.history.entry(sold.seller.clone()).or_default(),
+            entry(Trade::Sold, buyer_name),
+            HISTORY_KEEP,
+        );
+        push_capped(
+            self.history.entry(buyer.to_string()).or_default(),
+            entry(Trade::Bought, &sold.seller_name),
+            HISTORY_KEEP,
+        );
+        let unit = sold.price / i64::from(sold.item.count.max(1));
+        push_capped(
+            self.prices.entry(sold.item.id.clone()).or_default(),
+            unit,
+            PRICE_SAMPLES,
+        );
+    }
+
+    /// A player's trades, newest first.
+    pub fn history_of(&self, player: &str) -> Vec<&HistoryEntry> {
+        self.history
+            .get(player)
+            .map(|h| h.iter().rev().collect())
+            .unwrap_or_default()
+    }
+
+    /// Average price of one `item_id` over its recent sales, and how many sales that is.
+    pub fn average_unit_price(&self, item_id: &str) -> Option<(i64, usize)> {
+        let p = self.prices.get(item_id).filter(|p| !p.is_empty())?;
+        let sum: i128 = p.iter().map(|&v| i128::from(v)).sum();
+        let avg = (sum + p.len() as i128 / 2) / p.len() as i128;
+        Some((i64::try_from(avg).unwrap_or(i64::MAX), p.len()))
+    }
+}
+
+fn push_capped<T>(list: &mut Vec<T>, value: T, keep: usize) {
+    list.push(value);
+    if list.len() > keep {
+        let cut = list.len() - keep;
+        list.drain(..cut);
     }
 }
 
@@ -562,5 +643,44 @@ mod tests {
         assert!(s3.data.listings.is_empty());
         assert!(dir.join(format!("{DATA_FILE}.broken-7")).exists());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn trades_feed_history_and_average_price() {
+        let mut d = Data::default();
+        let sell = |d: &mut Data, price: i64, count: u8, now: u64| {
+            let mut it = item("minecraft:diamond");
+            it.count = count;
+            let id = d.add_listing("s", "Seller", it, price, now, 100);
+            d.reserve(id, "b", now).unwrap();
+            let (sold, _) = d.complete_sale(id, "b", now).unwrap();
+            d.record_trade(&sold, "b", "Buyer", now);
+        };
+        assert_eq!(d.average_unit_price("minecraft:diamond"), None);
+        sell(&mut d, 1000, 10, 1);
+        sell(&mut d, 300, 1, 2);
+        // 100 and 300 per item.
+        assert_eq!(d.average_unit_price("minecraft:diamond"), Some((200, 2)));
+        let h = d.history_of("s");
+        assert_eq!(h.len(), 2);
+        assert_eq!((h[0].kind, h[0].price, h[0].at), (Trade::Sold, 300, 2));
+        assert_eq!(h[0].other, "Buyer");
+        let b = d.history_of("b");
+        assert_eq!((b[0].kind, b[0].other.as_str()), (Trade::Bought, "Seller"));
+        for i in 0..60 {
+            sell(&mut d, 5, 1, 10 + i);
+        }
+        assert_eq!(d.history_of("s").len(), HISTORY_KEEP);
+        assert_eq!(d.prices["minecraft:diamond"].len(), PRICE_SAMPLES);
+        assert_eq!(
+            d.average_unit_price("minecraft:diamond"),
+            Some((5, PRICE_SAMPLES))
+        );
+    }
+
+    #[test]
+    fn old_data_files_still_load() {
+        let d: Data = serde_json::from_str(r#"{"next_id": 3, "listings": {}}"#).unwrap();
+        assert!(d.history.is_empty() && d.prices.is_empty());
     }
 }

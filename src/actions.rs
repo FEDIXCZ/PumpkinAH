@@ -5,7 +5,7 @@
 //! box in the same save that removes the listing. If the server stops halfway, an item can be
 //! stuck in a collection box, but it is never in two places at once.
 
-use pumpkin_plugin_api::{ItemStack, Player, Server};
+use pumpkin_plugin_api::{ItemStack, Player, Server, host::sounds::SoundCategory};
 use serde_json::json;
 
 use crate::{
@@ -13,7 +13,7 @@ use crate::{
     gui::{self, View},
     items, money,
     state::{self, State},
-    store::{CollectEntry, Payout, ReserveError, SaleNotice},
+    store::{CollectEntry, Payout, ReserveError, SaleNotice, Trade},
 };
 
 /// Sends a message from the language file, with the prefix, to a player.
@@ -63,7 +63,7 @@ fn eco_unavailable(player: &Player, e: &EcoError) {
 }
 
 /// `/ah sell <price> [amount]`: lists the item in the main hand.
-pub async fn sell(player: &Player, price_text: &str, amount: Option<u32>) {
+pub async fn sell(server: &Server, player: &Player, price_text: &str, amount: Option<u32>) {
     let Some(c) = economy::currency().await else {
         tell(player, "msg.no_economy", &[]);
         return;
@@ -207,10 +207,102 @@ pub async fn sell(player: &Player, price_text: &str, amount: Option<u32>) {
         "msg.sell.listed",
         &[
             ("count", shown_count.to_string()),
-            ("item", name),
+            ("item", name.clone()),
             ("price", fmt_price(&c, price)),
             ("expires", expires),
         ],
+    );
+    let (average, broadcast) = state::with(|st| {
+        let avg = if st.cfg.show_average_price {
+            st.store.data.average_unit_price(&id)
+        } else {
+            None
+        };
+        (avg, st.cfg.broadcast_new_listings)
+    })
+    .unwrap_or((None, false));
+    if let Some((avg, sales)) = average {
+        tell(
+            player,
+            "msg.sell.average",
+            &[
+                ("item", name.clone()),
+                ("price", fmt_price(&c, avg)),
+                ("sales", sales.to_string()),
+            ],
+        );
+    }
+    if broadcast {
+        let args = [
+            ("seller", who.name.clone()),
+            ("count", shown_count.to_string()),
+            ("item", name),
+            ("price", fmt_price(&c, price)),
+        ];
+        for other in server.get_all_players() {
+            if crate::player_id(&other) != me {
+                tell(&other, "msg.broadcast.listed", &args);
+            }
+        }
+    }
+}
+
+/// `/ah history`: the player's last trades in chat.
+pub async fn history(player: &Player) {
+    let me = crate::player_id(player);
+    let currency = economy::currency().await;
+    let locale = player.get_locale();
+    let now = state::now();
+    let lines = state::with(|st| {
+        let digits = currency
+            .as_ref()
+            .map_or(st.cfg.basics_fraction_digits, |c| c.digits);
+        st.store
+            .data
+            .history_of(&me)
+            .into_iter()
+            .take(st.cfg.history_size as usize)
+            .map(|h| {
+                let key = match h.kind {
+                    Trade::Sold => "msg.history.sold",
+                    Trade::Bought => "msg.history.bought",
+                };
+                let price = currency
+                    .as_ref()
+                    .map_or_else(|| money::format(h.price, digits), |c| price(st, c, h.price));
+                let args = [
+                    ("when", st.lang.duration(&locale, now.saturating_sub(h.at))),
+                    ("count", h.count.to_string()),
+                    ("item", h.item.clone()),
+                    ("other", h.other.clone()),
+                    ("price", price),
+                ];
+                (key, args)
+            })
+            .collect::<Vec<_>>()
+    })
+    .unwrap_or_default();
+    if lines.is_empty() {
+        tell(player, "msg.history.empty", &[]);
+        return;
+    }
+    tell(player, "msg.history.header", &[]);
+    for (key, args) in lines {
+        tell(player, key, &args);
+    }
+}
+
+/// Plays the configured sale sound to a seller, if there is one.
+fn sale_sound(player: &Player) {
+    let Some(sound) = state::with(|st| st.cfg.sale_sound.clone()).filter(|s| !s.is_empty()) else {
+        return;
+    };
+    player.get_world().play_custom_sound(
+        &sound,
+        SoundCategory::Players,
+        player.get_position(),
+        1.0,
+        1.0,
     );
 }
 
@@ -260,6 +352,7 @@ pub async fn buy(server: &Server, player: &Player, listing_id: u64) {
     let earned = listing.price - tax;
     let done = state::with(|st| {
         let (sold, entry) = st.store.data.complete_sale(listing_id, &me, now)?;
+        st.store.data.record_trade(&sold, &me, &buyer.name, now);
         state::save(st);
         st.store.log(
             now,
@@ -316,6 +409,7 @@ pub async fn buy(server: &Server, player: &Player, listing_id: u64) {
     let online = crate::player_by_id(server, &seller.id);
     match &online {
         Some(s) => {
+            sale_sound(s);
             tell(
                 s,
                 "msg.sold",
@@ -464,7 +558,11 @@ pub async fn collect_all(player: &Player) {
         }
     }
     if taken > 0 {
-        tell(player, "msg.collect.taken_all", &[("count", taken.to_string())]);
+        tell(
+            player,
+            "msg.collect.taken_all",
+            &[("count", taken.to_string())],
+        );
     }
 }
 
