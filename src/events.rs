@@ -204,6 +204,7 @@ impl EventHandler<PlayerJoinEvent> for OnJoin {
         scheduler::schedule_delayed_task(40, move |server| async move {
             if let Some(p) = crate::player_by_id(&server, &id) {
                 actions::on_join(&p).await;
+                crate::updater::notify(&p).await;
             }
         });
     }

@@ -1,6 +1,6 @@
 [package]
 name = "pumpkinah"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.100"
 description = "Auction House plugin for the Pumpkin Minecraft server"
@@ -13,7 +13,8 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# preserve_order: settings files keep their key order when new settings are added to them.
+serde_json = { version = "1", features = ["preserve_order"] }
 
 # Only the wasm build talks to the host, so host-side `cargo test` stays light.
 [target.'cfg(target_family = "wasm")'.dependencies]
@@ -21,6 +22,9 @@ pumpkin-plugin-api = "=0.3.0"
 pvault-ipc = { git = "https://github.com/vyPal/PVault", rev = "c485b521eeb56b38016765533de965be73024b15" }
 pvault-proto = { git = "https://github.com/vyPal/PVault", rev = "c485b521eeb56b38016765533de965be73024b15" }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
+# Same version as the SDK's, so both share one async runtime. Generates the wasi:http client
+# for the update check.
+wit-bindgen = { version = "0.64.1", default-features = false, features = ["macros", "async"] }
 
 [profile.release]
 opt-level = "s"

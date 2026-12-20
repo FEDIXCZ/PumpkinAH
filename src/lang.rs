@@ -81,17 +81,29 @@ impl Lang {
         (lang, warnings)
     }
 
-    /// Writes the built-in files that do not exist yet. Existing files are never touched.
-    pub fn write_missing(dir: &Path) -> std::io::Result<()> {
+    /// Writes the built-in files that do not exist yet. In existing ones only texts added by a
+    /// newer version are appended; texts already there are never changed. Returns what was added.
+    pub fn write_missing(dir: &Path) -> std::io::Result<Vec<String>> {
         let folder = dir.join(LANG_DIR);
         fs::create_dir_all(&folder)?;
+        let mut notes = Vec::new();
         for (name, text) in BUNDLED {
             let path = folder.join(format!("{name}.json"));
-            if !path.exists() {
-                fs::write(path, text)?;
+            match fs::read_to_string(&path) {
+                Ok(current) => {
+                    if let Some((full, added)) = crate::upgrade::fill_missing_table(&current, text)
+                    {
+                        fs::write(&path, full)?;
+                        notes.push(format!(
+                            "Added new texts to {LANG_DIR}/{name}.json: {}",
+                            added.join(", ")
+                        ));
+                    }
+                }
+                Err(_) => fs::write(path, text)?,
             }
         }
-        Ok(())
+        Ok(notes)
     }
 
     /// The text for `key` in `locale`: exact locale, then the same language (`cs` for `cs_cz`),
@@ -224,6 +236,22 @@ mod tests {
         assert_eq!(l.duration("en_us", 3 * 3600 + 60), "3h 1m");
         assert_eq!(l.duration("en_us", 2 * 86_400 + 4 * 3600 + 5), "2d 4h");
         assert_eq!(l.duration("en_us", 86_400), "1d");
+    }
+
+    #[test]
+    fn bundled_files_get_new_texts() {
+        let dir = std::env::temp_dir().join(format!("pumpkinah-lang-new-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        assert!(Lang::write_missing(&dir).unwrap().is_empty());
+        let path = dir.join(LANG_DIR).join("cs_cz.json");
+        fs::write(&path, r#"{"gui.back": "Zpátky"}"#).unwrap();
+        let notes = Lang::write_missing(&dir).unwrap();
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        let table = parse_table(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(table["gui.back"], "Zpátky");
+        assert_eq!(table.len(), parse_table(BUNDLED[1].1).unwrap().len());
+        assert!(Lang::write_missing(&dir).unwrap().is_empty());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

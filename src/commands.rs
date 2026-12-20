@@ -3,10 +3,10 @@
 use pumpkin_plugin_api::{
     Server, TextComponent,
     command::{
-        Arg, ArgumentType, Command, CommandError, CommandNode, CommandSender, ConsumedArgs,
-        StringType,
+        Arg, ArgumentType, Command, CommandError, CommandNode, CommandSender, CommandSuggestion,
+        CommandSuggestions, ConsumedArgs, StringType, SuggestionRequest,
     },
-    commands::CommandHandler,
+    commands::{CommandHandler, CommandSuggestionHandler},
     host::command::Number,
 };
 use serde_json::json;
@@ -32,6 +32,9 @@ enum Kind {
     Collect,
     Help,
     Reload,
+    Update,
+    Player,
+    History,
     AdminRemove,
     AdminExpire,
 }
@@ -84,9 +87,11 @@ fn help(sender: &CommandSender, admin: bool) {
         "help.search",
         "help.listings",
         "help.collect",
+        "help.player",
+        "help.history",
     ];
     if admin {
-        keys.extend(["help.admin", "help.reload"]);
+        keys.extend(["help.admin", "help.reload", "help.update"]);
     }
     for k in keys {
         say(sender, k, &[]);
@@ -127,6 +132,37 @@ impl CommandHandler for Handler {
                         }
                     }
                     Err(e) => say(&sender, "msg.reload.failed", &[("error", e)]),
+                }
+            }
+            Kind::Update => {
+                require(&sender, ADMIN).await?;
+                match crate::updater::fetch().await {
+                    Ok(Some(release)) => {
+                        let args = release.args();
+                        let new = crate::update::record(Some(release));
+                        if new {
+                            crate::updater::announce(&server).await;
+                        }
+                        // The announcement already reached the log and players with the notice
+                        // permission; tell the sender only if it did not reach them.
+                        let told = new
+                            && match sender.as_player() {
+                                Some(p) => {
+                                    p.has_permission(crate::update::PERMISSION.to_string())
+                                        .await
+                                }
+                                None => true,
+                            };
+                        if !told {
+                            say(&sender, "msg.update.available", &args);
+                        }
+                    }
+                    Ok(None) => say(
+                        &sender,
+                        "msg.update.none",
+                        &[("current", env!("CARGO_PKG_VERSION").to_string())],
+                    ),
+                    Err(e) => say(&sender, "msg.update.failed", &[("error", e)]),
                 }
             }
             Kind::AdminRemove => {
@@ -229,6 +265,38 @@ impl CommandHandler for Handler {
                             tell(&player, "msg.search.none", &[("query", query)]);
                         }
                     }
+                    Kind::Player => {
+                        let name =
+                            text_arg(&args, "player").ok_or_else(|| fail("Missing player."))?;
+                        let online = server
+                            .get_player_by_name(&name)
+                            .map(|p| crate::player_id(&p));
+                        let seller = state::with(|st| {
+                            let listings = st.store.data.listings.values();
+                            match &online {
+                                Some(id) => listings
+                                    .clone()
+                                    .any(|l| l.seller == *id)
+                                    .then(|| id.clone()),
+                                None => listings
+                                    .clone()
+                                    .find(|l| l.seller_name.eq_ignore_ascii_case(&name))
+                                    .map(|l| l.seller.clone()),
+                            }
+                        })
+                        .flatten();
+                        match seller {
+                            Some(id) => {
+                                let filter = Filter {
+                                    seller: Some(id),
+                                    ..Filter::default()
+                                };
+                                gui::open(&player, View::Main { page: 0, filter }).await;
+                            }
+                            None => tell(&player, "msg.player.none", &[("player", name)]),
+                        }
+                    }
+                    Kind::History => actions::history(&player).await,
                     Kind::Listings => gui::open(&player, View::MyListings { page: 0 }).await,
                     Kind::Collect => gui::open(&player, View::Collection { page: 0 }).await,
                     Kind::Sell(with_amount) => {
@@ -240,13 +308,60 @@ impl CommandHandler for Handler {
                         } else {
                             None
                         };
-                        actions::sell(&player, &price, amount).await;
+                        actions::sell(&server, &player, &price, amount).await;
                     }
                     _ => {}
                 }
             }
         }
         Ok(1)
+    }
+}
+
+/// Tab completion for `/ah player`: everyone online, then sellers with listings who are not.
+struct PlayerNames;
+
+impl CommandSuggestionHandler for PlayerNames {
+    async fn suggest(
+        &self,
+        _sender: CommandSender,
+        server: Server,
+        request: SuggestionRequest,
+    ) -> CommandSuggestions {
+        let typed = request.remaining.trim().to_lowercase();
+        let mut names: Vec<String> = server
+            .get_all_players()
+            .iter()
+            .map(pumpkin_plugin_api::Player::get_name)
+            .collect();
+        names.sort_by_key(|n| n.to_lowercase());
+        let mut sellers: Vec<String> = state::with(|st| {
+            st.store
+                .data
+                .listings
+                .values()
+                .map(|l| l.seller_name.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+        sellers.sort_by_key(|n| n.to_lowercase());
+        for n in sellers {
+            if !names.iter().any(|m| m.eq_ignore_ascii_case(&n)) {
+                names.push(n);
+            }
+        }
+        CommandSuggestions {
+            start: request.start,
+            length: request.remaining.len() as u32,
+            values: names
+                .into_iter()
+                .filter(|n| n.to_lowercase().starts_with(&typed))
+                .map(|value| CommandSuggestion {
+                    value,
+                    tooltip: None,
+                })
+                .collect(),
+        }
     }
 }
 
@@ -277,6 +392,7 @@ pub fn build() -> Command {
         .then(
             lit("expire").then(
                 CommandNode::argument("player", &ArgumentType::String(StringType::SingleWord))
+                    .suggest(PlayerNames)
                     .execute(Handler(Kind::AdminExpire)),
             ),
         );
@@ -292,9 +408,18 @@ pub fn build() -> Command {
     .execute(Handler(Kind::Open))
     .then(sell)
     .then(search)
+    .then(
+        lit("player").then(
+            CommandNode::argument("player", &ArgumentType::String(StringType::SingleWord))
+                .suggest(PlayerNames)
+                .execute(Handler(Kind::Player)),
+        ),
+    )
+    .then(lit("history").execute(Handler(Kind::History)))
     .then(lit("listings").execute(Handler(Kind::Listings)))
     .then(lit("collect").execute(Handler(Kind::Collect)))
     .then(lit("help").execute(Handler(Kind::Help)))
     .then(lit("reload").execute(Handler(Kind::Reload)))
+    .then(lit("update").execute(Handler(Kind::Update)))
     .then(admin)
 }
