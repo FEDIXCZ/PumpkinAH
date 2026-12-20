@@ -3,10 +3,10 @@
 use pumpkin_plugin_api::{
     Server, TextComponent,
     command::{
-        Arg, ArgumentType, Command, CommandError, CommandNode, CommandSender, ConsumedArgs,
-        StringType,
+        Arg, ArgumentType, Command, CommandError, CommandNode, CommandSender, CommandSuggestion,
+        CommandSuggestions, ConsumedArgs, StringType, SuggestionRequest,
     },
-    commands::CommandHandler,
+    commands::{CommandHandler, CommandSuggestionHandler},
     host::command::Number,
 };
 use serde_json::json;
@@ -318,6 +318,53 @@ impl CommandHandler for Handler {
     }
 }
 
+/// Tab completion for `/ah player`: everyone online, then sellers with listings who are not.
+struct PlayerNames;
+
+impl CommandSuggestionHandler for PlayerNames {
+    async fn suggest(
+        &self,
+        _sender: CommandSender,
+        server: Server,
+        request: SuggestionRequest,
+    ) -> CommandSuggestions {
+        let typed = request.remaining.trim().to_lowercase();
+        let mut names: Vec<String> = server
+            .get_all_players()
+            .iter()
+            .map(pumpkin_plugin_api::Player::get_name)
+            .collect();
+        names.sort_by_key(|n| n.to_lowercase());
+        let mut sellers: Vec<String> = state::with(|st| {
+            st.store
+                .data
+                .listings
+                .values()
+                .map(|l| l.seller_name.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+        sellers.sort_by_key(|n| n.to_lowercase());
+        for n in sellers {
+            if !names.iter().any(|m| m.eq_ignore_ascii_case(&n)) {
+                names.push(n);
+            }
+        }
+        CommandSuggestions {
+            start: request.start,
+            length: request.remaining.len() as u32,
+            values: names
+                .into_iter()
+                .filter(|n| n.to_lowercase().starts_with(&typed))
+                .map(|value| CommandSuggestion {
+                    value,
+                    tooltip: None,
+                })
+                .collect(),
+        }
+    }
+}
+
 fn lit(name: &str) -> CommandNode {
     CommandNode::literal(name)
 }
@@ -345,6 +392,7 @@ pub fn build() -> Command {
         .then(
             lit("expire").then(
                 CommandNode::argument("player", &ArgumentType::String(StringType::SingleWord))
+                    .suggest(PlayerNames)
                     .execute(Handler(Kind::AdminExpire)),
             ),
         );
@@ -363,6 +411,7 @@ pub fn build() -> Command {
     .then(
         lit("player").then(
             CommandNode::argument("player", &ArgumentType::String(StringType::SingleWord))
+                .suggest(PlayerNames)
                 .execute(Handler(Kind::Player)),
         ),
     )
