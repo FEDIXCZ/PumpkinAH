@@ -7,9 +7,96 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::browse::Category;
+use crate::{
+    browse::Category,
+    jsonc::{self, Comments},
+};
 
 pub const GUI_FILE: &str = "gui.json";
+
+/// The explanation written above each setting in `gui.json`. Settings inside windows and icons
+/// are explained where they first appear.
+pub const COMMENTS: Comments = Comments {
+    top: &[
+        (
+            "main",
+            "The auction house: all listings, with pages, sorting and categories.",
+        ),
+        (
+            "listing_lore",
+            "Lines added under a listed item's own lore in the main window.",
+        ),
+        (
+            "own_listing_lore",
+            "Lines added under the player's own listings in the main window.",
+        ),
+        (
+            "confirm",
+            "\"Do you want to buy this?\" window. The first content slot shows the item.",
+        ),
+        (
+            "confirm_lore",
+            "Lines added under the item in the confirm window.",
+        ),
+        (
+            "my_listings",
+            "The player's own listings; clicking one takes it down.",
+        ),
+        (
+            "my_listing_lore",
+            "Lines added under each item in the my listings window.",
+        ),
+        (
+            "collection",
+            "Collection box: expired, taken down and bought items waiting to be taken.",
+        ),
+        (
+            "collection_lore",
+            "Lines added under each item in the collection box.",
+        ),
+        (
+            "categories",
+            "Category picker. One icon per category, in the order of content_slots.",
+        ),
+        (
+            "category_icons",
+            "Icon of each category: all, blocks, tools, combat, armor, food, potions, books, other.",
+        ),
+    ],
+    nested: &[
+        (
+            "title",
+            "Window title. & colour codes and {placeholders} work.",
+        ),
+        ("rows", "Height of the window, 1 to 6 rows of 9 slots."),
+        (
+            "content_slots",
+            "Slots for listings or items, e.g. \"0-44\" or \"10-16,19-25\". Slots count from 0.",
+        ),
+        (
+            "filler",
+            "Item shown in every other empty slot. null leaves them empty.",
+        ),
+        ("buttons", "Buttons of this window."),
+        ("slot", "Slot of the button, counted from 0."),
+        (
+            "action",
+            "What a click does: none, prev_page, next_page, sort, categories, my_listings,\ncollection, back, close, confirm, cancel, refresh, collect_all.",
+        ),
+        ("item", "Item id of the icon, e.g. \"minecraft:arrow\"."),
+        ("amount", "Stack size shown on the icon."),
+        (
+            "name",
+            "Icon name. & colour codes, {placeholders} and {t:language_key} work.",
+        ),
+        ("lore", "Lines under the icon name."),
+        ("glint", "Enchantment shine on the icon."),
+        (
+            "model",
+            "Item model from a resource pack, e.g. \"myserver:ah_next\". null = the item's own.",
+        ),
+    ],
+};
 
 /// What clicking a button does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -459,7 +546,8 @@ impl Default for GuiConfig {
 
 impl GuiConfig {
     pub fn parse(text: &str) -> Result<(Self, Vec<String>), String> {
-        let mut g: Self = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        let mut g: Self =
+            serde_json::from_str(&jsonc::strip_comments(text)).map_err(|e| e.to_string())?;
         let w = g.sanitize();
         Ok((g, w))
     }
@@ -490,9 +578,19 @@ impl GuiConfig {
         w
     }
 
+    /// The file text: JSON with explanations.
     pub fn to_pretty(&self) -> String {
-        serde_json::to_string_pretty(self).unwrap_or_default()
+        encode(&serde_json::to_value(self).unwrap_or_default())
     }
+}
+
+/// `gui.json` text for these values.
+pub fn encode(value: &serde_json::Value) -> String {
+    jsonc::encode(
+        value,
+        "PumpkinAH windows. Apply changes with /ah reload.",
+        &COMMENTS,
+    )
 }
 
 #[cfg(test)]

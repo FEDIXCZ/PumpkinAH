@@ -64,7 +64,8 @@ Every listing, sale, take-down, expiry and collection is appended to `ah.log.jso
 ## Configuration
 
 All files are in the plugin's data folder (`plugins/data/PumpkinAH/`). They are written with
-their defaults on first start. When a newer PumpkinAH version adds settings, they are written
+their defaults on first start. `config.json` and `gui.json` are JSON with `//` comments: every
+setting has a short explanation above it (a file without any gets them added on the next start). When a newer PumpkinAH version adds settings, they are written
 into your existing `config.json` and `gui.json` with their defaults on the next start or
 `/ah reload` (logged as "Added new settings"); values you set are never changed. After editing,
 run `/ah reload`. A file with a syntax error is

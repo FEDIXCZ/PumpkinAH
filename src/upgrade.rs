@@ -4,26 +4,30 @@
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
-/// When `text` lacks settings that `T` knows, the file with them added (at the end of each
-/// section, with their defaults) and their dotted names. `None` when nothing is missing or the
-/// file does not parse, in which case it is left as it is.
+/// The file's settings with any that `T` knows but the file lacks added (at the end of each
+/// section, with their defaults), and the dotted names of those added. `None` when the file
+/// does not parse, in which case it is left as it is. `//` comments are allowed in the file.
 ///
 /// `T` must fill missing fields from its defaults (`#[serde(default)]`). The file is parsed into
 /// `T` and serialized again, so every key it gains comes from the admin's own values plus the
 /// defaults; entries the admin removed from a map stay removed. Values the admin wrote are kept
 /// exactly, even ones the plugin fixes when it loads them.
-pub fn fill_missing<T: DeserializeOwned + Serialize>(text: &str) -> Option<(String, Vec<String>)> {
-    let mut file: Value = serde_json::from_str(text).ok()?;
+pub fn complete<T: DeserializeOwned + Serialize>(text: &str) -> Option<(Value, Vec<String>)> {
+    let mut file: Value = serde_json::from_str(&crate::jsonc::strip_comments(text)).ok()?;
     let parsed: T = serde_json::from_value(file.clone()).ok()?;
     let full = serde_json::to_value(parsed).ok()?;
     let mut added = Vec::new();
     merge(&mut file, &full, "", &mut added);
-    if added.is_empty() {
-        return None;
-    }
-    let mut out = serde_json::to_string_pretty(&file).ok()?;
-    out.push('\n');
-    Some((out, added))
+    Some((file, added))
+}
+
+/// Like `complete`, but only when something was added: the new file text from `encode`.
+pub fn fill_missing<T: DeserializeOwned + Serialize>(
+    text: &str,
+    encode: fn(&Value) -> String,
+) -> Option<(String, Vec<String>)> {
+    let (value, added) = complete::<T>(text)?;
+    (!added.is_empty()).then(|| (encode(&value), added))
 }
 
 /// Adds the keys of the flat string table `bundled` that `text` lacks. For language files.
@@ -83,13 +87,21 @@ mod tests {
 
     #[test]
     fn current_files_stay_untouched() {
-        assert!(fill_missing::<Config>(&Config::default().to_pretty()).is_none());
-        assert!(fill_missing::<GuiConfig>(&GuiConfig::default().to_pretty()).is_none());
+        assert!(
+            fill_missing::<Config>(&Config::default().to_pretty(), crate::config::encode).is_none()
+        );
+        assert!(
+            fill_missing::<GuiConfig>(&GuiConfig::default().to_pretty(), crate::gui_config::encode)
+                .is_none()
+        );
     }
 
     #[test]
     fn new_settings_are_added_and_old_values_kept() {
-        let mut v: Value = serde_json::from_str(&Config::default().to_pretty()).unwrap();
+        let mut v: Value = serde_json::from_str(&crate::jsonc::strip_comments(
+            &Config::default().to_pretty(),
+        ))
+        .unwrap();
         let o = v.as_object_mut().unwrap();
         o.remove("update_check");
         o.insert("sales_tax_percent".into(), 12.into());
@@ -99,9 +111,9 @@ mod tests {
             serde_json::json!({"PumpkinAH:limit.vip": 3}),
         );
         o.insert("min_price".into(), (-5).into());
-        let (text, added) = fill_missing::<Config>(&v.to_string()).unwrap();
+        let (text, added) = fill_missing::<Config>(&v.to_string(), crate::config::encode).unwrap();
         assert_eq!(added, vec!["update_check".to_string()]);
-        let after: Value = serde_json::from_str(&text).unwrap();
+        let after: Value = serde_json::from_str(&crate::jsonc::strip_comments(&text)).unwrap();
         assert_eq!(after["update_check"], Value::Bool(true));
         assert_eq!(after["sales_tax_percent"], 12);
         assert_eq!(after["min_price"], -5);
@@ -113,14 +125,18 @@ mod tests {
         let keys: Vec<_> = after.as_object().unwrap().keys().cloned().collect();
         assert_eq!(keys.last().unwrap(), "update_check");
         assert_eq!(keys.first().unwrap(), "economy");
-        assert!(fill_missing::<Config>(&text).is_none());
+        assert!(fill_missing::<Config>(&text, crate::config::encode).is_none());
     }
 
     #[test]
     fn nested_gui_settings_are_added() {
-        let mut v: Value = serde_json::from_str(&GuiConfig::default().to_pretty()).unwrap();
+        let mut v: Value = serde_json::from_str(&crate::jsonc::strip_comments(
+            &GuiConfig::default().to_pretty(),
+        ))
+        .unwrap();
         v["main"].as_object_mut().unwrap().remove("rows");
-        let (text, added) = fill_missing::<GuiConfig>(&v.to_string()).unwrap();
+        let (text, added) =
+            fill_missing::<GuiConfig>(&v.to_string(), crate::gui_config::encode).unwrap();
         assert_eq!(added, vec!["main.rows".to_string()]);
         let (g, _) = GuiConfig::parse(&text).unwrap();
         assert_eq!(g, GuiConfig::default());
@@ -128,8 +144,8 @@ mod tests {
 
     #[test]
     fn broken_or_unknown_files_are_left_alone() {
-        assert!(fill_missing::<Config>("{ not json").is_none());
-        assert!(fill_missing::<Config>(r#"{"sales_tax": 1}"#).is_none());
+        assert!(fill_missing::<Config>("{ not json", crate::config::encode).is_none());
+        assert!(fill_missing::<Config>(r#"{"sales_tax": 1}"#, crate::config::encode).is_none());
     }
 
     #[test]

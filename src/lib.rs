@@ -8,6 +8,7 @@ pub mod browse;
 pub mod config;
 pub mod gui_config;
 pub mod ids;
+pub mod jsonc;
 pub mod lang;
 pub mod money;
 pub mod nbt;

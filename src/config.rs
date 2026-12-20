@@ -4,7 +4,80 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::jsonc::{self, Comments};
+
 pub const CONFIG_FILE: &str = "config.json";
+
+/// The explanation written above each setting in `config.json`.
+pub const COMMENTS: Comments = Comments {
+    top: &[
+        (
+            "economy",
+            "Which economy pays: \"auto\" (PVault if it answers, else basics), \"pvault\" or \"basics\".",
+        ),
+        (
+            "basics_fraction_digits",
+            "Decimal places for basics money (0 to 6). PVault reports its own.",
+        ),
+        (
+            "basics_currency_symbol",
+            "Currency symbol for basics money. PVault reports its own.",
+        ),
+        (
+            "price_format",
+            "How prices are shown. {symbol} is the currency symbol, {amount} the number.",
+        ),
+        (
+            "listing_duration_hours",
+            "Hours a listing stays up before it goes back to the seller's collection box.",
+        ),
+        (
+            "listing_fee",
+            "Paid by the seller when listing, in whole currency units. Not refunded. 0 = free.",
+        ),
+        (
+            "sales_tax_percent",
+            "Percent of the price kept from the seller on every sale (0 to 100).",
+        ),
+        ("min_price", "Lowest price a listing may have."),
+        ("max_price", "Highest price a listing may have."),
+        (
+            "default_max_listings",
+            "Listings a player may have up at once without a limit permission.",
+        ),
+        (
+            "listing_limits",
+            "Higher listing limits by permission node. The highest one a player has wins.\nNodes here are registered and given to nobody by default.",
+        ),
+        ("blacklist", "Item ids that cannot be listed."),
+        (
+            "default_language",
+            "Language file used when a player's client language has none, e.g. \"en_us\".",
+        ),
+        (
+            "expiry_check_seconds",
+            "Seconds between checks for expired listings.",
+        ),
+        (
+            "update_check",
+            "Ask GitHub once a day for a newer PumpkinAH version and tell operators.",
+        ),
+        (
+            "broadcast_new_listings",
+            "Tell everyone online in chat when something new is listed.",
+        ),
+        (
+            "sale_sound",
+            "Sound the seller hears when their listing is bought. \"\" turns it off.",
+        ),
+        (
+            "show_average_price",
+            "After listing, show what the item recently sold for on average.",
+        ),
+        ("history_size", "Trades shown by /ah history (1 to 50)."),
+    ],
+    nested: &[],
+};
 
 /// Which economy plugin pays for sales.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -102,7 +175,8 @@ impl Default for Config {
 impl Config {
     /// Parses the file and fixes values that cannot work, returning what was fixed.
     pub fn parse(text: &str) -> Result<(Self, Vec<String>), String> {
-        let mut cfg: Self = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        let mut cfg: Self =
+            serde_json::from_str(&jsonc::strip_comments(text)).map_err(|e| e.to_string())?;
         let warnings = cfg.sanitize();
         Ok((cfg, warnings))
     }
@@ -169,9 +243,19 @@ impl Config {
         self.blacklist.contains(&id)
     }
 
+    /// The file text: JSON with an explanation above each setting.
     pub fn to_pretty(&self) -> String {
-        serde_json::to_string_pretty(self).unwrap_or_default()
+        encode(&serde_json::to_value(self).unwrap_or_default())
     }
+}
+
+/// `config.json` text for these values.
+pub fn encode(value: &serde_json::Value) -> String {
+    jsonc::encode(
+        value,
+        "PumpkinAH settings. Apply changes with /ah reload.",
+        &COMMENTS,
+    )
 }
 
 /// `diamond` and `minecraft:diamond` mean the same item.
@@ -233,6 +317,19 @@ mod tests {
         assert!(cfg.update_check);
         let (cfg, _) = Config::parse(r#"{"update_check": false}"#).unwrap();
         assert!(!cfg.update_check);
+    }
+
+    #[test]
+    fn every_setting_is_explained() {
+        let text = Config::default().to_pretty();
+        let keys = serde_json::to_value(Config::default()).unwrap();
+        for k in keys.as_object().unwrap().keys() {
+            assert!(
+                COMMENTS.top.iter().any(|(c, _)| c == k),
+                "no explanation for {k}"
+            );
+        }
+        assert!(text.contains("  // Percent of the price"));
     }
 
     #[test]
