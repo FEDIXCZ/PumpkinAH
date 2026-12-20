@@ -1,6 +1,6 @@
 //! PumpkinAH: an auction house for the Pumpkin Minecraft server.
 //!
-//! The money, config, gui_config, lang, nbt, store, browse, ids and update modules are pure and build on
+//! The money, config, gui_config, lang, nbt, store, browse, ids, update and upgrade modules are pure and build on
 //! every target, so `cargo test` runs on the host. Everything that talks to the server only
 //! exists in the wasm component build.
 
@@ -13,6 +13,7 @@ pub mod money;
 pub mod nbt;
 pub mod store;
 pub mod update;
+pub mod upgrade;
 
 #[cfg(target_family = "wasm")]
 mod actions;

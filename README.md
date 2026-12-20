@@ -59,7 +59,10 @@ Every listing, sale, take-down, expiry and collection is appended to `ah.log.jso
 ## Configuration
 
 All files are in the plugin's data folder (`plugins/data/PumpkinAH/`). They are written with
-their defaults on first start. After editing, run `/ah reload`. A file with a syntax error is
+their defaults on first start. When a newer PumpkinAH version adds settings, they are written
+into your existing `config.json` and `gui.json` with their defaults on the next start or
+`/ah reload` (logged as "Added new settings"); values you set are never changed. After editing,
+run `/ah reload`. A file with a syntax error is
 refused and the previous settings stay; problems with single values are fixed and logged.
 
 ### `config.json`
@@ -109,7 +112,8 @@ every language.
 
 ### Languages
 
-`lang/en_us.json` and `lang/cs_cz.json` are written on first start and never overwritten. Each
+`lang/en_us.json` and `lang/cs_cz.json` are written on first start. Texts you changed are never
+overwritten; texts a newer version adds are appended to them. Each
 player sees messages in their client language. Add a language by copying `en_us.json` to, for
 example, `de_de.json` and translating the values. A file may contain only some keys; the rest fall
 back to `default_language` and then English.

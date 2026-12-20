@@ -18,6 +18,7 @@ use crate::{
     gui_config::{GUI_FILE, GuiConfig},
     lang::Lang,
     store::Store,
+    upgrade,
 };
 
 /// Inside WASI the plugin data folder is preopened at the guest path `data`; the host path from
@@ -58,15 +59,30 @@ pub fn now() -> u64 {
 }
 
 /// Reads a settings file, writing the default when it is missing. A file that cannot be parsed
-/// is an error so the caller can keep what it had.
-fn load_settings<T>(
+/// is an error so the caller can keep what it had. Settings added by a newer version are
+/// written into an existing file with their defaults.
+fn load_settings<T: serde::Serialize + serde::de::DeserializeOwned>(
     name: &str,
     parse: impl Fn(&str) -> Result<(T, Vec<String>), String>,
     default: impl Fn() -> String,
 ) -> Result<(T, Vec<String>), String> {
     let path = Path::new(DATA_DIR).join(name);
     match fs::read_to_string(&path) {
-        Ok(text) => parse(&text).map_err(|e| format!("{name}: {e}")),
+        Ok(text) => {
+            let parsed = parse(&text).map_err(|e| format!("{name}: {e}"))?;
+            if let Some((full, added)) = upgrade::fill_missing::<T>(&text) {
+                match fs::write(&path, full) {
+                    Ok(()) => tracing::info!(
+                        "[PumpkinAH] Added new settings to {name}: {}",
+                        added.join(", ")
+                    ),
+                    Err(e) => {
+                        tracing::warn!("[PumpkinAH] Could not add new settings to {name}: {e}")
+                    }
+                }
+            }
+            Ok(parsed)
+        }
         Err(_) => {
             let text = default();
             if let Err(e) = fs::write(&path, &text) {
@@ -92,8 +108,13 @@ pub fn read_settings() -> Result<Settings, String> {
         GuiConfig::default().to_pretty()
     })?;
     warnings.extend(w.into_iter().map(|w| format!("{GUI_FILE}: {w}")));
-    if let Err(e) = Lang::write_missing(Path::new(DATA_DIR)) {
-        warnings.push(format!("could not write language files: {e}"));
+    match Lang::write_missing(Path::new(DATA_DIR)) {
+        Ok(notes) => {
+            for n in notes {
+                tracing::info!("[PumpkinAH] {n}");
+            }
+        }
+        Err(e) => warnings.push(format!("could not write language files: {e}")),
     }
     let (lang, w) = Lang::load(Path::new(DATA_DIR), &cfg.default_language);
     warnings.extend(w);

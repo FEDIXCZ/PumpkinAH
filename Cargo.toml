@@ -13,7 +13,8 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# preserve_order: settings files keep their key order when new settings are added to them.
+serde_json = { version = "1", features = ["preserve_order"] }
 
 # Only the wasm build talks to the host, so host-side `cargo test` stays light.
 [target.'cfg(target_family = "wasm")'.dependencies]
